@@ -19,6 +19,10 @@ public static class LanguageNames
         public const string Func = "func";
         public const string Namespace = "namespace";
     }
+    public static class BuiltIns
+    {
+        public const string DebugPrint = "debugPrint";
+    }
     public static class Literals
     {
         public const string True = "true";

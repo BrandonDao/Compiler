@@ -119,10 +119,10 @@ public class RegexLexer : ILexer
                 break;
             }
 
-            if (onUnexpectedToken != null && !isSuccess)
+            if (!isSuccess)
             {
                 errorFlag = true;
-                onUnexpectedToken.Invoke(relativeLineIdx, relativeCharIdx, text[textIdx].ToString());
+                onUnexpectedToken?.Invoke(relativeLineIdx, relativeCharIdx, text[textIdx].ToString());
                 errorMessageBuilder.Append($"Line {relativeLineIdx}, Char {relativeCharIdx}\t'{text[textIdx]}'\n");
 
                 relativeCharIdx++;
@@ -134,27 +134,13 @@ public class RegexLexer : ILexer
             int startLine = relativeLineIdx;
             int startChar = relativeCharIdx;
 
-            if (matchedDef!.Priority == LexPriority.Whitespace)
+            relativeCharIdx += match.Length;
+
+            int lastNewlineIdx = match.Value.LastIndexOf('\n');
+            if (lastNewlineIdx != -1)
             {
-                bool hasNewline = false;
-                int charIdxOffset = 0;
-                for (int i = 0; i < match.Length; i++)
-                {
-                    if (text[textIdx + i] == '\n')
-                    {
-                        hasNewline = true;
-                        relativeLineIdx++;
-                        relativeCharIdx = 1;
-                    }
-                    else
-                    {
-                        charIdxOffset++;
-                    }
-                }
-                if (hasNewline)
-                {
-                    relativeCharIdx += charIdxOffset;
-                }
+                relativeLineIdx += match.Value.Count(c => c == '\n');
+                relativeCharIdx = match.Length - lastNewlineIdx; // columns restart at 1 after a newline
             }
 
             LeafNode node = matchedDef!.NodeFactory.Invoke(
@@ -162,11 +148,10 @@ public class RegexLexer : ILexer
                 startLine: startLine,
                 startChar: startChar,
                 endLine: relativeLineIdx,
-                endChar: relativeCharIdx + match.Length);
+                endChar: relativeCharIdx);
 
             tokens.Add(node);
 
-            relativeCharIdx += match.Length;
             textIdx += match.Length;
         }
 

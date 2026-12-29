@@ -9,7 +9,7 @@ internal class TokenStream(List<LeafNode> tokens) : ITokenStream
 
     public bool IsAtEnd => position >= tokens.Count;
     public LeafNode Peek() => IsAtEnd
-        ? throw new InvalidOperationException("Unexpected end of input!")
+        ? throw new ArgumentException("Unexpected end of input!")
         : tokens[position];
 
     public void Advance() => position++;
@@ -19,7 +19,7 @@ internal class TokenStream(List<LeafNode> tokens) : ITokenStream
     public void Consume<T>(out T token, string messageOnUnexpectedToken) where T : LeafNode
         => token = Consume<T>(messageOnUnexpectedToken);
     public T Consume<T>() where T : LeafNode
-        => Consume<T>($"Expected token of type {typeof(T).Name}, not {tokens[position]}!");
+        => Consume<T>($"Expected token of type {typeof(T).Name}, not {Peek()}!");
     public T Consume<T>(string messageOnUnexpectedToken) where T : LeafNode
     {
         if (IsAtEnd)

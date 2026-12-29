@@ -22,12 +22,13 @@ public class SymbolTable
         public HashSet<string> FunctionNames { get; set; } = [];
         public Dictionary<string, FunctionInfo> FunctionInfoBySignature { get; set; } = [];
     }
-    public class FunctionInfo(string name, SymbolInfo signatureInfo, List<SymbolInfo> parameterInfos, ScopeInfo childScopeInfo)
+    public class FunctionInfo(string name, SymbolInfo signatureInfo, List<SymbolInfo> parameterInfos, ScopeInfo childScopeInfo, bool isBuiltIn = false)
     {
         public string Name { get; } = name;
         public SymbolInfo SignatureInfo { get; } = signatureInfo;
         public ScopeInfo ChildScopeInfo { get; } = childScopeInfo;
         public List<SymbolInfo> ParameterInfos { get; } = parameterInfos;
+        public bool IsBuiltIn { get; } = isBuiltIn;
     }
 
     // ID *does not* carry information about order
@@ -76,6 +77,11 @@ public class SymbolTable
         }
 
         string funcSignature = GetFunctionSignature(funcDefNode);
+        if (parentScopeInfo.FunctionInfoBySignature.ContainsKey(funcSignature))
+        {
+            throw new ArgumentException($"The function '{funcSignature}' is already defined! Overloads must have different parameter types.");
+        }
+
         ScopeInfo childScopeInfo = AddScope(childScopeID, funcDefNode.Name, isLocal: true, parentScopeID);
         SymbolInfo funcSymbolInfo = new(parentScopeInfo, SymbolPosition: -1, funcSignature, funcDefNode.ReturnTypeName);
 
@@ -89,6 +95,18 @@ public class SymbolTable
         parentScopeInfo.FunctionNames.Add(funcDefNode.Name);
         parentScopeInfo.FunctionInfoBySignature.Add(funcSignature, functionInfo);
         return functionInfo;
+    }
+
+    public void AddBuiltInFunction(string name, List<string> parameterTypes, string returnType)
+    {
+        ScopeInfo globalScope = scopeInfoByName[0];
+        string signature = GetFunctionSignature(name, parameterTypes);
+
+        SymbolInfo signatureInfo = new(globalScope, SymbolPosition: -1, signature, returnType);
+        List<SymbolInfo> parameterInfos = [.. parameterTypes.Select((type, i) => new SymbolInfo(globalScope, SymbolPosition: -1, $"arg{i}", type))];
+
+        globalScope.FunctionNames.Add(name);
+        globalScope.FunctionInfoBySignature.Add(signature, new FunctionInfo(name, signatureInfo, parameterInfos, childScopeInfo: globalScope, isBuiltIn: true));
     }
 
     public SymbolInfo AddSymbol(uint scopeID, int symbolPosition, string name, string type)
