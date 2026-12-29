@@ -1,0 +1,21 @@
+<!--
+  Assembles the compiler's latest output (Compiler/GeneratedIL.txt) into a program that .NET can run.
+  This isn't in Compiler.sln because it can't be built until the compiler has been run.
+-->
+<Project Sdk="Microsoft.NET.Sdk.IL/10.0.16">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <GeneratedIL>$(MSBuildThisFileDirectory)../Compiler/GeneratedIL.txt</GeneratedIL>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(GeneratedIL)" />
+  </ItemGroup>
+
+  <Target Name="CheckForGeneratedIL" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(GeneratedIL)')" Text="There's no compiled program to run yet! Run the compiler first: dotnet run --project Compiler" />
+  </Target>
+
+</Project>
