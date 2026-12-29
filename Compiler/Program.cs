@@ -42,7 +42,7 @@ internal class Program
             Console.WriteLine($"Saved to {Path.GetRelativePath(Environment.CurrentDirectory, outputPath)}");
             return 0;
         }
-        catch (Exception exception) when (exception is ArgumentException or NotImplementedException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotImplementedException)
         {
             // The lexer and parser stop at the first error, and code generation stops at the first unsupported feature
             StageView.WriteError($"Compilation failed! {exception.Message}");
@@ -52,7 +52,7 @@ internal class Program
 
     private static string? CompileWithStageView(string source)
     {
-        StageView.WriteHeading("1. SOURCE CODE", "what I write");
+        StageView.WriteHeading("1. SOURCE CODE", "what the programmer writes");
         StageView.WriteSource(source);
 
         List<LeafNode> tokens = new RegexLexer().Tokenize(source);
