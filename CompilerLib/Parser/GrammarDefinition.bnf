@@ -1,82 +1,183 @@
-# Grammar Definition
-# Use the special keyword "EMPTY" to indicate an EMPTY/epsilon rule
-# Comments start with "#"
-# Terminals are prefixed with _. Here is a full list of supported terminals:
-# _Int8 _Int16 _Int32 _Int64
-# _Bool
-# _Void
-# _Let _Func _While _Namespace
-# _SmallArrow
-# _OpEquality _OpOr _OpAnd _OpNegate _OpAdd
-# _OpMultiply _OpDivide _OpMod
-# _OpAssign
-# _LiteralInt _LiteralBool
-# _Whitespace
-# _Semicolon _Colon _Comma _Dot
-# _OpenBrace _CloseBrace _OpenParen _CloseParen _OpenSquareBracket _CloseSquareBracket _OpenAngleBracket _CloseAngleBracket
-# _Id
+### Grammar Definition (EBNF-similar) ###
+# - No commas are used to separate the parts of a production, unlike EBNF
+# - Epsilon is denoted as "EMPTY"
+# - Comments start with '#'
+# - It's not explicitly shown, but whitespace may exist between each symbols in a production
+# - Style:
+#   - Terminals use CONSTANT_CASE and are defined by RegEx patterns
+#   - Nonterminals use snake_case
 
-Literal             : _LiteralInt | _LiteralBool;
-PrimitiveType       : _Int8 | _Int16 | _Int32 | _Int32 | _Int64 | _Bool;
-Type                : PrimitiveType | _Id;
+### Terminals ###
+# - The longest match (maximal munch) always wins for tokenization
+# - If there's a tie, keywords win over ID (ex: "let" is a LET, but "letter" is an ID)
+#   - Keywords are all of the terminals that are spelled out as words, including types and BOOL_LITERAL
 
-QualifiedName       : _Id QualifiedNameRest;
-QualifiedNameRest   : _Dot _Id QualifiedNameRest | EMPTY;
+INT8    = "int8"  | "i8"    ;
+INT16   = "int16" | "i16"   ;
+INT32   = "int32" | "i32"   ;
+INT64   = "int64" | "i64"   ;
+BOOL    = "bool"    ;
+VOID    = "void"    ;
 
-# Top-level structure
-NamespaceDef        : _Namespace QualifiedName HighLevelBlock;
+ID  = "[a-zA-Z_][a-zA-Z0-9_]*"  ;
 
-HighLevelBlock      : _OpenBrace HighLevelBlockItem HighLevelBlockRest _CloseBrace;
-HighLevelBlockRest  : HighLevelBlock | EMPTY;
-HighLevelBlockItem  : NamespaceDef | FunctionDef | VarDefStatement;
+DECIMAL_INT_LITERAL = "\d+"             ;
+HEX_INT_LITERAL     = "0x[\da-fA-F]+"   ;
+BINARY_INT_LITERAL  = "0b[01]+"         ;
+BOOL_LITERAL        = "true" | "false"  ;
 
-StatementBlock      : _OpenBrace StatementBlockItem StatementBlockRest _CloseBrace;
-StatementBlockRest  : StatementBlock | EMPTY;
-StatementBlockItem  : VarDefStatement | AssignmentOrFuncCallStatement | WhileStatement | ReturnStatement | StatementBlock | EmptyStatement;
-EmptyStatement      : _Semicolon;
+NAMESPACE   = "namespace"   ;
+LET         = "let"         ;
+IF          = "if"          ;
+ELSE        = "else"        ;
+WHILE       = "while"       ;
+FUNC        = "func" | "fn" ;
+RETURN      = "return"      ;
+
+SMALL_ARROW     = "->"  ;
+EQUAL           = "="   ;
+VERTICAL_PIPE   = "\|"  ;
+AMPERSAND       = "&"   ;
+DOUBLE_EQUAL    = "=="  ;
+NOT_EQUAL       = "!="  ;
+GTE             = ">="  ;
+LTE             = "<="  ;
+PLUS            = "\+"  ;
+MINUS           = "-"   ;
+ASTERISK        = "\*"  ;
+SLASH           = "/"   ;
+PERCENT         = "%"   ;
+EXCLAMATION_MARK= "!"   ;
+
+SEMICOLON   = ";"   ;
+COLON       = ":"   ;
+COMMA       = ","   ;
+DOT         = "\."  ;
+ OPEN_BRACE             = "\{"  ;
+CLOSE_BRACE             = "\}"  ;
+ OPEN_PAREN             = "\("  ;
+CLOSE_PAREN             = "\)"  ;
+ OPEN_SQUARE_BRACKET    = "\["  ;
+CLOSE_SQUARE_BRACKET    = "\]"  ;
+ OPEN_ANGLE_BRACKET     = "<"   ;
+CLOSE_ANGLE_BRACKET     = ">"   ;
+
+
+### Non Terminals ###
+
+literal         = int_literal | BOOL_LITERAL    ;
+int_literal     = DECIMAL_INT_LITERAL | HEX_INT_LITERAL | BINARY_INT_LITERAL    ;
+primitive_type  = INT8 | INT16 | INT32 | INT64 | BOOL   ;
+type            = primitive_type | qualified_name   ;
+
+qualified_name  = ID (DOT ID)* ;
+
+# Top-Level Structure
+program                 = namespace_def ;   # start symbol
+namespace_def           = NAMESPACE qualified_name OPEN_BRACE (namespace_block_item)* CLOSE_BRACE   ;
+namespace_block_item    = namespace_def
+                        | function_def
+                        | var_def_statement
+                        ;
+statement_block         = OPEN_BRACE (statement_block_item)* CLOSE_BRACE    ;
+statement_block_item    = var_def_statement     # Leads with LET
+                        | if_statement          # Leads with IF
+                        | while_statement       # Leads with WHILE
+                        | return_statement      # Leads with RETURN
+                        | statement_block       # Leads with OPEN_BRACE
+                        | empty_statement       # Leads with SEMICOLON
+                        | assignment_statement  # Leads with ID (from qualified_name)
+                        | func_call_statement   # Leads with ID (from qualified_name)
+                        ;
+# Rewritten for LL(1):
+    # statement_block_item  = ...
+    #                       | assignment_or_func_call   # <-- replaces the "assignment_statement | func_call_statement"
+    # assignment_or_func_call   = qualified_name rest SEMICOLON ;
+    # rest                      = EQUAL expression
+    #                           | OPEN_PAREN argument_list CLOSE_PAREN
+    #                           ;
+
+empty_statement = SEMICOLON ;
+
+if_statement    = IF    expression statement_block (ELSE (if_statement | statement_block))? ;
+while_statement = WHILE expression statement_block  ;
+
+return_statement    = RETURN expression? SEMICOLON  ;
+
+func_call_statement = func_call_expr SEMICOLON  ;
+
+assignment_statement    = assignment_expr SEMICOLON ;
+
 
 # Variables
-VarNameType         : _Id _Colon Type;
-VarDefStatement     : _Let VarNameType _OpAssign ValueExpr _Semicolon;
+var_name_and_type   = ID COLON type ;
+var_def_statement   = LET var_name_and_type EQUAL expression SEMICOLON  ;
 
 # Expressions
-ValueExpr       : HighExpr LowExprRest;
-HighExpr        : ValueTerm HighExprRest;
-HighExprRest    : HighExprOp HighExpr | EMPTY;
-LowExprRest     : LowExprOp ValueExpr | EMPTY;
-
-LowExprOp       : _OpAdd | _OpNegate | _OpOr | _OpAnd | _OpEquality;
-HighExprOp      : _OpMultiply | _OpDivide | _OpMod;
-
-ValueTerm           : _OpNot ValueTerm
-                    | _OpenParen ValueExpr _CloseParen
-                    | _LiteralBool
-                    | _LiteralInt
-                    | IdOrFuncCall
+expression          = assignment_expr   # Leads with ID (from qualified_name)
+                    | or_expr           # Can also lead with ID
                     ;
-IdOrFuncCall        : _Id IdOrFuncCallRest; # Need to parse as either ID or FuncCallExpr depending on production
-IdOrFuncCallRest    : ParamList | EMPTY;
+# Rewritten for LL(1):
+    # expression    = or_expr (EQUAL expression)?   ;   # If optional was fulfilled, it was an assignment_expr; otherwise, or_expr
+    #                                                   # This also matches things like "a + b = c", so the left side must be checked to be a qualified_name
 
-# Functions
-FunctionDef     : _Func _Id  ParamList ReturnTypeDef StatementBlock;
-ParamList       : _OpenParen ParamListStart _CloseParen
-ParamListStart  : VarNameType ParamListRest | EMPTY*; # If EMPTY: Assumed to be []
-ParamListRest   : _Comma ParamListStart     | EMPTY;
-ReturnTypeDef   : _SmallArrow ReturnType    | EMPTY*; # If EMPTY: Assumed to be void
-ReturnType      : _Void | Type;
+assignment_expr     = qualified_name EQUAL expression   ;   # not associative (must group right, ex: a = b = c is a = (b = c))
 
-FuncCallExpr        : _Id ArgumentList;
-ArgumentList        : _OpenParen ArgumentListStart _CloseParen;
-ArgumentListStart   : Argument ArgumentListRest | EMPTY;
-ArgumentListRest    : _Comma Argument ArgumentListRest | EMPTY;
-Argument            : ValueExpr;
+# The rest of the binary operators can be mixed if they have the same precedence (ex: a - b + c), so a chain of them always groups left.
+# The comments specify the associativity of each operator on its own.
+or_expr             = and_expr (VERTICAL_PIPE and_expr)*        ;   # associative
 
+and_expr            = equality_expr (AMPERSAND equality_expr)*  ;   # associative
 
-# Statements 
-AssignmentOrFuncCallStatement       : _Id AssignmentOrFuncCallStatementRest _Semicolon;
-AssignmentOrFuncCallStatementRest   : ArgumentList | _OpAssign ValueExpr;
-ReturnStatement                     : _Return ReturnValue _Semicolon;
-ReturnValue                         : ValueExpr | EMPTY;
+equality_expr       = comparison_expr ((
+                          DOUBLE_EQUAL  # not associative (must group left)
+                        | NOT_EQUAL     # not associative (must group left)
+                      ) comparison_expr)*
+                    ;
+comparison_expr     = additive_expr ((  # cannot be chained (ex: a < b < c is invalid), so associativity doesn't apply
+                          OPEN_ANGLE_BRACKET
+                        | LTE
+                        | CLOSE_ANGLE_BRACKET
+                        | GTE
+                      ) additive_expr)?
+                    ;
+additive_expr       = multiplicative_expr ((
+                          PLUS          # associative
+                        | MINUS         # not associative (must group left)
+                      ) multiplicative_expr)*
+                    ;
+multiplicative_expr = unary_expr ((
+                          ASTERISK      # associative
+                        | SLASH         # not associative (must group left)
+                        | PERCENT       # not associative (must group left)
+                      ) unary_expr)*
+                    ;
+unary_expr          = EXCLAMATION_MARK unary_expr   # Leads with EXCLAMATION_MARK
+                    | MINUS unary_expr              # Leads with MINUS
+                    | atom                          # otherwise
+                    ;
+atom    = parenthesized_expr
+        | literal
+        | qualified_name        # Leads with an ID
+        | func_call_expr        # Leads with an ID (from qualified_name)
+        ;
+# Rewritten for LL(1):
+    # atom  = ...
+    #       | name_or_func_call # <-- replaces the "qualified_name | func_call_expr"
+    #       ;
+    # name_or_func_call = qualified_name (OPEN_PAREN argument_list CLOSE_PAREN)?   ;   # If optional was fulfilled, it was a func_call_expr; otherwise, qualified_name
 
-# Control Statements
-WhileStatement  : _While ValueExpr StatementBlock;
+parenthesized_expr  = OPEN_PAREN expression CLOSE_PAREN ;
+
+func_call_expr  = qualified_name OPEN_PAREN argument_list CLOSE_PAREN   ;
+argument_list   = expression (COMMA expression)*
+                | EMPTY
+                ;
+
+# Function Definitions
+function_def    = FUNC ID OPEN_PAREN param_list CLOSE_PAREN return_type_def statement_block ;
+param_list      = var_name_and_type (COMMA var_name_and_type)*
+                | EMPTY
+                ;
+return_type_def = (SMALL_ARROW return_type)?    ; # if optional wasn't fulfilled, then the return type is implicitly void
+return_type     = VOID | type   ;
