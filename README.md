@@ -22,7 +22,7 @@ There are two main reasons I'm building this:
 
 I already have a basic grammar, parser, semantic analyzer *(which checks if the meaning of a program is valid)*, and code generator. The code generator outputs instructions for the .NET virtual machine, which is a simulated computer. So my next goal is to compile to a real target language, RISC-V, which runs on actual machines. This will involve learning about register allocation and optimizations.
 
-After that, I plan to use it to generate programs I can run on [my operating system](https://github.com/BrandonDao/OperatingSystem). I also intend to write my own parser generator tool, after cleaning up my grammar now that I'm familiar with more modern ways of expressing a grammar (EBNF vs BNF).
+After that, I plan to use it to generate programs I can run on [my operating system](https://github.com/BrandonDao/OperatingSystem). I also intend to write my own parser generator tool.
 
 ---
 
