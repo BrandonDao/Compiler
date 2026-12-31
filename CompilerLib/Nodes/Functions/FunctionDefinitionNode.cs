@@ -50,6 +50,11 @@ public class FunctionDefinitionNode :
     {
         if (FunctionBlockNode.IsEntryPoint)
         {
+            if (ParameterListNode.Parameters.Count > 0 || ReturnTypeName != LanguageNames.Keywords.Void)
+            {
+                throw new NotImplementedException("Code generation for a 'Main' function with parameters or a return value isn't supported yet!");
+            }
+
             codeBuilder.AppendIndentedLine(".method public hidebysig static", indentLevel);
             codeBuilder.AppendIndentedLine($"void 'Main' (/*PARAMETERS ARE UNSUPPORTED*/) cil managed", indentLevel + 1);
         }

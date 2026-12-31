@@ -7,7 +7,7 @@ namespace CompilerLib.Nodes.Statements;
 public class AssignmentStatementNode : SyntaxNode
 {
     public IdentifierLeaf Identifier { get; }
-    public SyntaxNode AssignedValue { get; }
+    public SyntaxNode AssignedValue { get; private set; }
 
     public AssignmentStatementNode(IdentifierLeaf id, AssignmentOperatorLeaf equals, SyntaxNode value, SemicolonLeaf semicolon)
         : base([id, equals, value, semicolon])
@@ -25,6 +25,7 @@ public class AssignmentStatementNode : SyntaxNode
         {
             Children[i] = Children[i].ToAST();
         }
+        AssignedValue = Children[1];
         return this;
     }
 }

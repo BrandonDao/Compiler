@@ -11,6 +11,7 @@ public class ILGenerator
     public enum OpCode
     {
         nop = 0x00,
+        pop = 0x26,
         #region Load Constants
         ldc_i4 = 0x20,
         // ldc_i4_0 = 0x16,
@@ -66,6 +67,11 @@ public class ILGenerator
     };
 
 
+    public static string GetILTypeName(string typeName)
+        => PrimitiveNameMap.TryGetValue(typeName, out string? ilTypeName)
+            ? ilTypeName
+            : throw new NotImplementedException($"Code generation for the type '{typeName}' isn't supported yet!");
+
     public int MaxStack { get; private set; } = 0;
     private int currentStack = 0;
 
@@ -86,16 +92,18 @@ public class ILGenerator
         switch (opCode)
         {
             case OpCode.nop: return "nop";
-            case OpCode.ret: PopStack(); return "ret";
-            case OpCode.add: PopStack(2); return "add";
-            case OpCode.sub: PopStack(2); return "sub";
-            case OpCode.mul: PopStack(2); return "mul";
-            case OpCode.div: PopStack(2); return "div";
-            case OpCode.rem: PopStack(2); return "rem";
-            case OpCode.and: PopStack(2); return "and";
-            case OpCode.or: PopStack(2); return "or";
-            case OpCode.not: PopStack(); return "not";
-            case OpCode.ceq: PopStack(2); return "ceq";
+            case OpCode.pop: PopStack(); return "pop";
+            case OpCode.ret: currentStack = 0; return "ret";
+            // Binary operators pop two values and push one
+            case OpCode.add: PopStack(); return "add";
+            case OpCode.sub: PopStack(); return "sub";
+            case OpCode.mul: PopStack(); return "mul";
+            case OpCode.div: PopStack(); return "div";
+            case OpCode.rem: PopStack(); return "rem";
+            case OpCode.and: PopStack(); return "and";
+            case OpCode.or: PopStack(); return "or";
+            case OpCode.not: return "not";
+            case OpCode.ceq: PopStack(); return "ceq";
             default: throw new NotImplementedException();
         }
     }
@@ -158,12 +166,15 @@ public class ILGenerator
             default: throw new NotImplementedException();
         }
     }
-    public static string Emit(OpCode opCode, string funcName, string returnType, IEnumerable<string> parameters)
-        => opCode switch
+    public string EmitCall(string method, string returnType, List<string> parameterTypes)
+    {
+        PopStack(parameterTypes.Count);
+        if (returnType != LanguageNames.Keywords.Void)
         {
-            OpCode.call => $"call {returnType} Program::'{funcName}'({string.Join(", ", parameters)})",
-            _ => throw new NotImplementedException(),
-        };
+            PushStack();
+        }
+        return $"call {returnType} {method}({string.Join(", ", parameterTypes)})";
+    }
 
 
 
@@ -196,34 +207,29 @@ public class ILGenerator
         {
             if (funcCallExpr.FunctionInfo == null)
             {
-                if (funcCallExpr.Identifier.Value == "debugPrint")
-                {
-                    Console.WriteLine("DebugPrint function called! This is hardcoded for debugging purposes.");
-
-                    foreach (SyntaxNode argument in funcCallExpr.ArgumentList.Children)
-                    {
-                        ResolveOperand(ilGen, symbolTable, scopeID, statementInfos, indentLevel, localIdToIndex, argument);
-                    }
-                    statementInfos.Add(($"call {LanguageNames.Keywords.Void} [System.Console]System.Console::WriteLine(int32)", indentLevel));
-                    return;
-                }
                 throw new NotImplementedException($"Semantic Analysis failed! Function call expression '{funcCallExpr.Identifier.Value}' does not have FunctionInfo set!");
             }
 
             List<string> parameterTypes = [];
             foreach (SymbolTable.SymbolInfo param in funcCallExpr.FunctionInfo.ParameterInfos)
             {
-                if (!PrimitiveNameMap.TryGetValue(param.Type, out string? typeName))
-                {
-                    typeName = param.Type;
-                }
-                parameterTypes.Add(typeName);
+                parameterTypes.Add(GetILTypeName(param.Type));
             }
             foreach (SyntaxNode argument in funcCallExpr.ArgumentList.Children)
             {
                 ResolveOperand(ilGen, symbolTable, scopeID, statementInfos, indentLevel, localIdToIndex, argument);
             }
-            statementInfos.Add((Emit(OpCode.call, funcCallExpr.FunctionInfo.Name, funcCallExpr.FunctionInfo.SignatureInfo.Type, parameterTypes), indentLevel));
+
+            // debugPrint is the only built-in function
+            string method = funcCallExpr.FunctionInfo.IsBuiltIn
+                ? "[System.Console]System.Console::WriteLine"
+                : $"Program::'{funcCallExpr.FunctionInfo.Name}'";
+            string returnType = funcCallExpr.FunctionInfo.SignatureInfo.Type;
+            if (returnType != LanguageNames.Keywords.Void)
+            {
+                returnType = GetILTypeName(returnType);
+            }
+            statementInfos.Add((ilGen.EmitCall(method, returnType, parameterTypes), indentLevel));
         }
         else
         {
@@ -234,7 +240,7 @@ public class ILGenerator
     {
         if (!localIdToIndex.TryGetValue(identifier.Value, out int index))
         {
-            throw new NotImplementedException($"Non-local identifiers unsupported!");
+            throw new NotImplementedException($"Code generation for variables outside of functions ('{identifier.Value}') isn't supported yet!");
         }
 
         statementInfos.Add((ilGen.Emit(OpCode.ldloc, index), indentLevel));

@@ -23,7 +23,11 @@ public class RecursiveDescentParser : IParser
             ? throw new ArgumentException("Cannot parse an empty stream of tokens!")
             : HangWhitespace(tokenStream);
 
-        return new ParserEntrypointNode(ParseNamespaceDefinition(tokenStream));
+        NamespaceDefinitionNode rootNamespace = ParseNamespaceDefinition(tokenStream);
+
+        return tokenStream.IsAtEnd
+            ? new ParserEntrypointNode(rootNamespace)
+            : throw new ArgumentException($"Expected the end of the file after the outermost namespace, not {tokenStream.Peek()}!");
     }
 
     public ParserEntrypointNode ParseCSTToAST(ParserEntrypointNode root) => root.ToAST();
@@ -360,7 +364,9 @@ public class RecursiveDescentParser : IParser
         QualifiedNameNode qualifiedName = ParseQualifiedName(tokens);
         NonLocalBlockNode block = ParseHighLevelBlock(tokens);
 
-        return new NamespaceDefinitionNode(namespaceKeywordLeaf, qualifiedName, block);
+        NamespaceDefinitionNode namespaceNode = new(namespaceKeywordLeaf, qualifiedName, block);
+        namespaceNode.UpdateRange();
+        return namespaceNode;
     }
     private static QualifiedNameNode ParseQualifiedName(ITokenStream tokens)
     {

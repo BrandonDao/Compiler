@@ -7,7 +7,7 @@ namespace CompilerLib.Nodes.Operators;
 public abstract class ValueOperationNode : SyntaxNode
 {
     public ValueOperationNode() { }
-    public ValueOperationNode(List<SyntaxNode> children) : base(children) { }
+    public ValueOperationNode(List<SyntaxNode> children) : base(children) => UpdateRange();
 
     public abstract void GenerateCode(ILGenerator ilGen, SymbolTable symbolTable, uint scopeID, List<(string, int)> statementInfos, int indentLevel, Dictionary<string, int> localIdToIndex);
 
@@ -25,7 +25,7 @@ public abstract class ValueOperationNode : SyntaxNode
 }
 public abstract class UnaryOperationNode(List<SyntaxNode> children) : ValueOperationNode(children)
 {
-    public SyntaxNode Operand { get; } = children[1];
+    public SyntaxNode Operand => Children[^1];
 }
 public abstract class BinaryOperationNode(List<SyntaxNode> children, string operatorToDisplay)
     : ValueOperationNode(children)

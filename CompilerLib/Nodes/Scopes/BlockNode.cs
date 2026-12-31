@@ -105,6 +105,10 @@ public class FunctionBlockNode(OpenBraceLeaf openBrace, List<SyntaxNode> stateme
 
                 case FunctionCallStatementNode funcCallNode:
                     ResolveOperand(ilGen, symbolTable, FunctionInfo.ChildScopeInfo.ID, statementInfos, indentLevel, localIdToIndex, funcCallNode.FunctionCallExpression);
+                    if (funcCallNode.FunctionCallExpression.FunctionInfo!.SignatureInfo.Type != LanguageNames.Keywords.Void)
+                    {
+                        statementInfos.Add((ilGen.Emit(OpCode.pop), indentLevel)); // discard the unused return value
+                    }
                     break;
 
                 case ReturnStatementNode returnNode:
@@ -119,8 +123,14 @@ public class FunctionBlockNode(OpenBraceLeaf openBrace, List<SyntaxNode> stateme
                     statementInfos.Add((ilGen.Emit(OpCode.nop), indentLevel));
                     break;
 
-                default: throw new NotImplementedException();
+                default: throw new NotImplementedException($"Code generation for {child.GetType().Name} (line {child.StartLine}) isn't supported yet!");
             }
+        }
+
+        // Void functions can end without a return statement, but IL methods can't
+        if (Children.Count == 0 || Children[^1] is not ReturnStatementNode)
+        {
+            statementInfos.Add((ilGen.Emit(OpCode.ret), indentLevel));
         }
 
         codeBuilder.AppendIndentedLine($".maxstack {ilGen.MaxStack}", indentLevel);
@@ -129,17 +139,16 @@ public class FunctionBlockNode(OpenBraceLeaf openBrace, List<SyntaxNode> stateme
             codeBuilder.AppendIndentedLine(".entrypoint // CURRENTLY DETERMINED ONLY BY METHOD NAME", indentLevel);
         }
 
-        codeBuilder.AppendIndentedLine(".locals init ( // ONLY SUPPORTED TYPES ARE: INT32, BOOL", indentLevel);
-        indentLevel++;
-        for (int i = 0; i < locals.Count - 1; i++)
+        if (locals.Count > 0)
         {
-            SymbolInfo symInfo = locals[i];
-            codeBuilder.AppendIndentedLine($"[{i}] {PrimitiveNameMap[symInfo.Type]}, // {symInfo.Name}", indentLevel);
+            codeBuilder.AppendIndentedLine(".locals init ( // ONLY SUPPORTED TYPES ARE: INT32, BOOL", indentLevel);
+            for (int i = 0; i < locals.Count; i++)
+            {
+                string separator = i < locals.Count - 1 ? "," : string.Empty;
+                codeBuilder.AppendIndentedLine($"[{i}] {GetILTypeName(locals[i].Type)}{separator} // {locals[i].Name}", indentLevel + 1);
+            }
+            codeBuilder.AppendIndentedLine(")", indentLevel);
         }
-        SymbolInfo lastSymInfo = locals[^1];
-        codeBuilder.AppendIndentedLine($"[{locals.Count - 1}] {PrimitiveNameMap[lastSymInfo.Type]} // {lastSymInfo.Name}", indentLevel);
-        indentLevel--;
-        codeBuilder.AppendIndentedLine(")", indentLevel);
 
         foreach ((string statement, int statementIndentLevel) in statementInfos)
         {
@@ -166,7 +175,7 @@ public class NonLocalBlockNode(OpenBraceLeaf openBrace, List<SyntaxNode> stateme
             }
             else
             {
-                throw new NotImplementedException();
+                throw new NotImplementedException($"Code generation for {child.GetType().Name} (line {child.StartLine}) inside a namespace isn't supported yet!");
             }
         }
     }

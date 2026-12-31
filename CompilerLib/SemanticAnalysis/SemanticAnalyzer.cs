@@ -12,6 +12,8 @@ namespace CompilerLib.SemanticAnalysis;
 
 public class SemanticAnalyzer : ISemanticAnalyzer
 {
+    private const string UnresolvedTypeName = "unknown";
+
     public SymbolTable SymbolTable { get; } = new();
 
     delegate bool AnalysisStage(SyntaxNode rootNode, StringBuilder messageStringBuilder);
@@ -52,6 +54,9 @@ public class SemanticAnalyzer : ISemanticAnalyzer
         SymbolTable.AddSymbol(scopeID: 0, symbolPosition: -1, LanguageNames.Primitives.Int32, LanguageNames.Primitives.Int32);
         SymbolTable.AddSymbol(scopeID: 0, symbolPosition: -1, LanguageNames.Primitives.Int64, LanguageNames.Primitives.Int64);
         SymbolTable.AddSymbol(scopeID: 0, symbolPosition: -1, LanguageNames.Primitives.Bool, LanguageNames.Primitives.Bool);
+
+        SymbolTable.AddBuiltInFunction(LanguageNames.BuiltIns.DebugPrint, [LanguageNames.Primitives.Int32], LanguageNames.Keywords.Void);
+        SymbolTable.AddBuiltInFunction(LanguageNames.BuiltIns.DebugPrint, [LanguageNames.Primitives.Bool], LanguageNames.Keywords.Void);
 
         messageSB.AppendLine("Primitive types registered successfully.");
         return true;
@@ -177,10 +182,17 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                             }
 
                             ValidateLocal(symbolTable, ref failFlag, messageSB, funcDefNode.FunctionBlockNode, funcDefNode.FunctionInfo, statementPosition: 0);
+
+                            if (funcDefNode.ReturnTypeName != LanguageNames.Keywords.Void
+                            && funcDefNode.FunctionBlockNode.Children.LastOrDefault() is not ReturnStatementNode)
+                            {
+                                failFlag = true;
+                                LogMessage(messageSB, funcDefNode, $"The function '{funcDefNode.Name}' must end by returning a value of type '{funcDefNode.ReturnTypeName}'!");
+                            }
                         }
                         else if (child is NamespaceDefinitionNode namespaceDefNode)
                         {
-                            ValidateNonLocal(symbolTable, ref failFlag, messageSB, namespaceDefNode.Block, currentScopeID);
+                            ValidateNonLocal(symbolTable, ref failFlag, messageSB, namespaceDefNode.Block, namespaceDefNode.Block.ID);
                         }
                         else
                         {
@@ -236,12 +248,25 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                                 $"The function '{funcCallNode.FunctionCallExpression.Identifier.Value}' does not exist in the current context!");
                             continue;
                         }
+                        if (!TryValidateIdentifierScope(symbolTable, ref failFlag, messageSB, funcCallNode.FunctionCallExpression, funcInfo.ChildScopeInfo.ID, statementPosition))
+                        {
+                            continue;
+                        }
                         ResolveType(symbolTable, ref failFlag, messageSB, funcCallNode.FunctionCallExpression, funcInfo.ChildScopeInfo.ID);
 
                         break;
 
                     case ReturnStatementNode returnNode:
                         if (returnNode.ReturnValue == null)
+                        {
+                            if (funcInfo.SignatureInfo.Type != LanguageNames.Keywords.Void)
+                            {
+                                failFlag = true;
+                                LogMessage(messageSB, returnNode, $"Expected a return value of type '{funcInfo.SignatureInfo.Type}'!");
+                            }
+                            continue;
+                        }
+                        if (!TryValidateIdentifierScope(symbolTable, ref failFlag, messageSB, returnNode.ReturnValue, funcInfo.ChildScopeInfo.ID, statementPosition))
                         {
                             continue;
                         }
@@ -327,7 +352,7 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                                 }
 
                                 failFlag = true;
-                                LogMessage(messageSB, id, $"Cannot use identifier '{id.Value}' before is declared!");
+                                LogMessage(messageSB, id, $"Cannot use identifier '{id.Value}' before it is declared!");
                                 return false;
                             }
                             else if (!definedVarInfo.EnclosingScope.IsLocal)
@@ -343,9 +368,9 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                         }
 
                     case FunctionCallExpressionNode funcCallExpr:
-                        if (symbolTable.ContainsFunction(currentScopeID, funcCallExpr.Identifier.Value))
+                        if (!TryValidateValueExprScope(symbolTable, ref failFlag, messageSB, funcCallExpr.ArgumentList, currentScopeID, definedVarInfo))
                         {
-                            return true;
+                            return false;
                         }
 
                         string funcSignature = GenerateFunctionSignature(symbolTable, ref failFlag, messageSB, funcCallExpr, currentScopeID);
@@ -390,10 +415,13 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                     if (symInfo.EnclosingScope.IsLocal && symInfo.SymbolPosition >= statementPosition)
                     {
                         failFlag = true;
-                        LogMessage(messageSB, id, $"Cannot use identifier '{id.Value}' before is declared!");
+                        LogMessage(messageSB, id, $"Cannot use identifier '{id.Value}' before it is declared!");
                         return false;
                     }
                     return true;
+
+                case FunctionCallExpressionNode funcCallExpr: // the function's own name isn't a variable
+                    return TryValidateIdentifierScope(symbolTable, ref failFlag, messageSB, funcCallExpr.ArgumentList, currentScopeID, statementPosition);
 
                 default:
                     bool haveIFailed = false;
@@ -470,11 +498,16 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                                         if (lhsType != LanguageNames.Primitives.Bool || rhsType != LanguageNames.Primitives.Bool)
                                         {
                                             failFlag = true;
-                                            LogMessage(messageSB, binaryOp, $"Operator '{binaryOp}' cannot be applied to operands of type {lhsType} and {rhsType}");
+                                            LogMessage(messageSB, binaryOp, $"Operator '{binaryOp.Operator}' cannot be applied to operands of type {lhsType} and {rhsType}");
                                         }
                                         return lhsType;
 
                                     case EqualityOperationNode:
+                                        if (lhsType != rhsType)
+                                        {
+                                            failFlag = true;
+                                            LogMessage(messageSB, binaryOp, $"Operator '{binaryOp.Operator}' cannot be applied to operands of type {lhsType} and {rhsType}");
+                                        }
                                         return LanguageNames.Primitives.Bool;
                                 }
                                 throw new NotImplementedException("Binary operation not implemented: " + node.GetType().Name);
@@ -489,8 +522,13 @@ public class SemanticAnalyzer : ISemanticAnalyzer
                     : throw new InvalidOperationException($"Scope check failed! Encountered undefined identifier: {identifier}");
 
             case LiteralLeaf:
-                if (node is IntLiteralLeaf)
+                if (node is IntLiteralLeaf intLiteral)
                 {
+                    if (!int.TryParse(intLiteral.Value, out _))
+                    {
+                        failFlag = true;
+                        LogMessage(messageSB, intLiteral, $"The number '{intLiteral.Value}' is too large for type '{LanguageNames.Primitives.Int32}'!");
+                    }
                     return LanguageNames.Primitives.Int32;
                 }
 
@@ -506,7 +544,9 @@ public class SemanticAnalyzer : ISemanticAnalyzer
 
                 if (!symbolTable.TryGetFunctionInfo(currentScopeID, funcSignature, out FunctionInfo? funcInfo))
                 {
-                    throw new InvalidOperationException("Scope check failed! Encountered unknown function overload!");
+                    failFlag = true;
+                    LogMessage(messageSB, funcCallExpr, $"No function overload matching signature '{funcSignature}' is defined in the current context!");
+                    return UnresolvedTypeName;
                 }
 
                 funcCallExpr.FunctionInfo = funcInfo;

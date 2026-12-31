@@ -13,11 +13,13 @@ public class ReturnStatementNode : SyntaxNode
         : base([returnKeyword, returnValue, semicolon])
     {
         ReturnValue = returnValue;
+        UpdateRange();
     }
     public ReturnStatementNode(ReturnKeywordLeaf returnKeyword, SemicolonLeaf semicolon)
         : base([returnKeyword, semicolon])
     {
         ReturnValue = null;
+        UpdateRange();
     }
 
     public override SyntaxNode ToAST()

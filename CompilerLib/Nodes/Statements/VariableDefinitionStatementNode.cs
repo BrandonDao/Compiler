@@ -7,7 +7,7 @@ public class VariableDefinitionNode : SyntaxNode
 {
     public VariableNameTypeNode NameTypeNode { get; }
 
-    public SyntaxNode AssignedValue { get; }
+    public SyntaxNode AssignedValue { get; private set; }
     public VariableDefinitionNode(LetKeywordLeaf let, VariableNameTypeNode nameType, AssignmentOperatorLeaf equals, SyntaxNode value, SemicolonLeaf semicolon)
         : base([let, nameType, equals, value, semicolon])
     {
@@ -25,6 +25,7 @@ public class VariableDefinitionNode : SyntaxNode
         {
             Children[i] = Children[i].ToAST();
         }
+        AssignedValue = Children[1];
         return this;
     }
 }
